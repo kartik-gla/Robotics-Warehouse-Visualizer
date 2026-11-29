@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Robotics Ready Warehouse Visualizer</title>
+<style>
+:root{--bg:#f3f5f9;--card:#fff;--ink:#16202e;--mut:#5b6678;--line:#dde3ec;--acc:#2563eb;--ok:#16a34a;--warn:#d97706;--bad:#dc2626;--floor:#eef1f6;--grid:#dfe5ee;--shelf:#8b6b45;--wall:#334155;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0e1420;--card:#171f2e;--ink:#e8edf5;--mut:#93a0b5;--line:#27324a;--acc:#60a5fa;--floor:#1a2335;--grid:#243049;--shelf:#a78358;--wall:#64748b}}
+:root[data-theme="dark"]{--bg:#0e1420;--card:#171f2e;--ink:#e8edf5;--mut:#93a0b5;--line:#27324a;--acc:#60a5fa;--floor:#1a2335;--grid:#243049;--shelf:#a78358;--wall:#64748b}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:14px}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 20px;flex-wrap:wrap}
+h1{font-size:20px;margin:0}h1 span{color:var(--acc)}
+.sub{color:var(--mut);font-size:12px;margin-top:2px}
+.wrap{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:14px;padding:0 20px 20px;max-width:1360px;margin:0 auto}
+@media(max-width:980px){.wrap{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px}
+.card h3{margin:0 0 8px;font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut)}
+.bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:10px}
+button{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:7px 11px;border-radius:8px;cursor:pointer}
+button:hover{border-color:var(--acc)}
+button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+button.go{background:var(--ok);color:#fff;border-color:var(--ok);font-weight:600}
+button.stop{background:var(--warn);color:#fff;border-color:var(--warn);font-weight:600}
+.sep{width:1px;height:24px;background:var(--line);margin:0 4px}
+.cvwrap{overflow-x:auto}
+canvas{display:block;width:100%;max-width:832px;height:auto;border-radius:8px;border:1px solid var(--line);touch-action:none;cursor:crosshair;background:var(--floor)}
+.side{display:flex;flex-direction:column;gap:14px}
+.score{display:flex;align-items:center;gap:14px}
+.ring{width:84px;height:84px;border-radius:50%;display:grid;place-items:center;font-size:24px;font-weight:700;flex:none}
+.ring i{width:64px;height:64px;border-radius:50%;background:var(--card);display:grid;place-items:center;font-style:normal}
+.grade{font-weight:700;font-size:15px}
+.m{margin:7px 0}.m div{display:flex;justify-content:space-between;font-size:12px;color:var(--mut)}
+.m u{display:block;height:6px;border-radius:4px;background:var(--line);margin-top:3px;text-decoration:none;overflow:hidden}
+.m u b{display:block;height:100%;background:var(--acc);transition:width .3s}
+.tips{margin:8px 0 0;padding-left:16px;color:var(--mut);font-size:12px}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.stat{background:var(--bg);border-radius:8px;padding:8px}
+.stat b{display:block;font-size:20px}.stat span{font-size:11px;color:var(--mut)}
+#log{height:130px;overflow:auto;font:12px ui-monospace,Menlo,Consolas,monospace;color:var(--mut)}
+#log p{margin:0 0 3px}#log .e{color:var(--bad)}#log .g{color:var(--ok)}
+.leg{display:flex;flex-wrap:wrap;gap:10px;font-size:11px;color:var(--mut);margin-top:8px}
+.leg i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:4px;vertical-align:-1px}
+label{font-size:12px;color:var(--mut);display:flex;align-items:center;gap:6px}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>Robotics Ready <span>Warehouse Visualizer</span></h1>
+  <div class="sub">Design a layout, drop in autonomous robots, and see how robot-ready it really is.</div></div>
+  <button id="theme">Toggle theme</button>
+</header>
+
+<div class="wrap">
+<main>
+  <div class="card">
+    <div class="bar" id="tools">
+      <button data-t="1" class="on">▭ Shelf</button><button data-t="2">█ Wall</button>
+      <button data-t="3">⬇ Drop zone</button><button data-t="4">⚡ Charger</button><button data-t="0">⌫ Erase</button>
+      <span class="sep"></span>
+      <button data-p="aisles">Layout: Aisles</button><button data-p="open">Layout: Open</button><button data-p="tight">Layout: Tight (bad)</button><button id="clear">Clear</button>
+    </div>
+    <div class="cvwrap"><canvas id="cv" width="832" height="512"></canvas></div>
+    <div class="leg">
+      <span><i style="background:var(--shelf)"></i>Shelf</span><span><i style="background:#f59e0b"></i>Pending pick</span>
+      <span><i style="background:#22c55e"></i>Drop zone</span><span><i style="background:#3b82f6"></i>Charger</span>
+      <span><i style="background:var(--wall)"></i>Wall</span><span>Click/drag on the grid to edit</span>
+    </div>
+  </div>
+  <div class="card" style="margin-top:14px">
+    <div class="bar" style="margin:0">
+      <button id="run" class="go">▶ Start</button>
+      <button id="order">+ Order</button><button id="addR">+ Robot</button><button id="remR">− Robot</button>
+      <button id="heat">Heatmap</button><button id="paths" class="on">Paths</button>
+      <label><input type="checkbox" id="auto" checked> Auto orders</label>
+      <label>Speed <input type="range" id="spd" min="1" max="6" value="2" step=".5"></label>
+    </div>
+  </div>
+</main>
+
+<aside class="side">
+  <div class="card">
+    <h3>Robot-readiness score</h3>
+    <div class="score"><div class="ring" id="ring"><i id="sc">0</i></div>
+    <div><div class="grade" id="gr">—</div><div class="sub" id="gsub"></div></div></div>
+    <div id="mets"></div>
+    <ul class="tips" id="tips"></ul>
+  </div>
+  <div class="card">
+    <h3>Live fleet stats</h3>
+    <div class="stats">
+      <div class="stat"><b id="sDone">0</b><span>Orders done</span></div>
+      <div class="stat"><b id="sQ">0</b><span>In queue</span></div>
+      <div class="stat"><b id="sTp">0</b><span>Orders / min</span></div>
+      <div class="stat"><b id="sBat">–</b><span>Avg battery</span></div>
+      <div class="stat"><b id="sDist">0</b><span>Cells travelled</span></div>
+      <div class="stat"><b id="sFail">0</b><span>Failed (no path)</span></div>
+    </div>
+  </div>
+  <div class="card"><h3>Event log</h3><div id="log"></div></div>
+</aside>
+</div>
+
+<script>
+const W=26,H=16,S=32,cv=document.getElementById('cv'),cx=cv.getContext('2d');
+const $=id=>document.getElementById(id);
+let grid,heat,robots=[],queue=[],done=0,fail=0,dist=0,simT=0,running=false,tool=1,showHeat=false,showPaths=true,orderId=1,autoT=0,last=performance.now();
+const colors=['#ef4444','#8b5cf6','#06b6d4','#f97316','#10b981','#ec4899','#eab308'];
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const mk=()=>Array.from({length:H},()=>Array(W).fill(0));
+const inb=(x,y)=>x>=0&&y>=0&&x<W&&y<H;
+const pass=(x,y)=>inb(x,y)&&[0,3,4].includes(grid[y][x]);
+const D=[[1,0],[-1,0],[0,1],[0,-1]];
+
+function log(t,c=''){const l=$('log'),p=document.createElement('p');p.className=c;
+  p.textContent='['+Math.floor(simT)+'s] '+t;l.prepend(p);while(l.children.length>40)l.lastChild.remove();}
+
+/* ---------- layouts ---------- */
+function preset(n){grid=mk();heat=mk();
+  const rect=(x1,y1,x2,y2,v)=>{for(let y=y1;y<=y2;y++)for(let x=x1;x<=x2;x++)grid[y][x]=v};
+  if(n==='aisles'){[2,6,10].forEach(y=>{rect(4,y,10,y+1,1);rect(14,y,21,y+1,1)});}
+  if(n==='open'){[3,8].forEach(y=>{rect(5,y,8,y,1);rect(11,y,14,y,1);rect(17,y,20,y,1)});}
+  if(n==='tight'){[2,4,6,8,10].forEach(y=>rect(4,y,21,y,1));rect(4,3,4,3,0);rect(21,5,21,5,0);rect(4,7,4,7,0);rect(21,9,21,9,0);}
+  rect(24,6,24,9,3);
+  [[1,13],[2,13],[3,13]].forEach(([x,y])=>grid[y][x]=4);
+  resetSim();refresh();}
+function resetSim(){queue=[];done=0;fail=0;dist=0;simT=0;orderId=1;robots=[];$('log').innerHTML='';
+  const ch=cells(4);const n=Math.min(3,Math.max(1,ch.length));for(let i=0;i<n;i++)addRobot(ch[i]);
+  if(!ch.length)addRobot(freeCell());}
+const cells=v=>{const a=[];for(let y=0;y<H;y++)for(let x=0;x<W;x++)if(grid[y][x]===v)a.push([x,y]);return a};
+const freeCell=()=>{for(let y=H-1;y>=0;y--)for(let x=0;x<W;x++)if(pass(x,y)&&!robots.some(r=>r.cx===x&&r.cy===y))return[x,y];return[0,0]};
+function addRobot(p){if(robots.length>=7)return;p=p||(cells(4).find(c=>!robots.some(r=>r.cx===c[0]&&r.cy===c[1]))||freeCell());
+  robots.push({id:robots.length+1,x:p[0],y:p[1],cx:p[0],cy:p[1],fx:p[0],fy:p[1],path:[],moving:false,st:'idle',bat:100,job:null,carry:false,wait:0,pick:0,col:colors[robots.length%7]});}
+
+/* ---------- pathfinding (BFS) ---------- */
+function bfs(sx,sy,goal,extraBlock){
+  const prev=new Map(),q=[[sx,sy]];prev.set(sx+','+sy,null);
+  for(let i=0;i<q.length;i++){const[x,y]=q[i];
+    if(goal(x,y)){const p=[];let k=x+','+y;while(prev.get(k)){const[a,b]=k.split(',').map(Number);p.unshift([a,b]);k=prev.get(k);}return p;}
+    for(const[dx,dy]of D){const nx=x+dx,ny=y+dy,k=nx+','+ny;
+      if(!pass(nx,ny)||prev.has(k)||(extraBlock&&extraBlock(nx,ny)))continue;prev.set(k,x+','+y);q.push([nx,ny]);}}
+  return null;}
+const nearShelf=(sx,sy)=>(x,y)=>Math.abs(x-sx)+Math.abs(y-sy)===1;
+
+/* ---------- orders & tasks ---------- */
+function newOrder(){const sh=cells(1).filter(([x,y])=>D.some(([dx,dy])=>pass(x+dx,y+dy))&&!queue.some(o=>o.x===x&&o.y===y)&&!robots.some(r=>r.job&&r.job.x===x&&r.job.y===y));
+  if(!sh.length){log('No shelves available for orders','e');return;}
+  const[x,y]=sh[Math.floor(Math.random()*sh.length)];queue.push({id:orderId++,x,y});log('Order #'+(orderId-1)+' created');}
+function assign(){for(const r of robots){if(r.st!=='idle'&&r.st!=='charge'||!queue.length||r.bat<25)continue;
+  const o=queue.shift(),p=bfs(r.cx,r.cy,nearShelf(o.x,o.y));
+  if(!p){fail++;log('Order #'+o.id+' FAILED: shelf unreachable','e');continue;}
+  r.job=o;r.path=p;r.st='toShelf';log('Robot '+r.id+' → order #'+o.id);}}
+function arrive(r){
+  if(r.st==='toShelf'){r.st='picking';r.pick=.7;return;}
+  if(r.st==='toDrop'){done++;r.carry=false;log('Robot '+r.id+' delivered order #'+r.job.id,'g');r.job=null;r.st='idle';}
+  if(r.st==='toCharge'){r.st='charge';return;}
+  if(r.st==='idle'&&!r.path.length&&!queue.length){const ch=cells(4).filter(c=>!robots.some(o=>o!==r&&o.cx===c[0]&&o.cy===c[1]));
+    if(ch.length&&!(grid[r.cy][r.cx]===4)){const p=bfs(r.cx,r.cy,(x,y)=>grid[y][x]===4&&!robots.some(o=>o!==r&&o.cx===x&&o.cy===y));if(p&&p.length){r.path=p;r.st='toCharge';}}
+    else if(grid[r.cy][r.cx]===4)r.st='charge';}}
+function replan(r){const blk=(x,y)=>robots.some(o=>o!==r&&((o.cx===x&&o.cy===y)||(o.fx===x&&o.fy===y)));let p=null;
+  if(r.st==='toShelf')p=bfs(r.cx,r.cy,nearShelf(r.job.x,r.job.y),blk);
+  else if(r.st==='toDrop')p=bfs(r.cx,r.cy,(x,y)=>grid[y][x]===3,blk);
+  else p=bfs(r.cx,r.cy,(x,y)=>grid[y][x]===4,blk);
+  if(p){r.path=p;log('Robot '+r.id+' re-routed around traffic');}r.wait=0;}
+
+/* ---------- simulation ---------- */
+function step(dt){const sp=+$('spd').value;simT+=dt*sp;
+  autoT+=dt*sp;if($('auto').checked&&autoT>3.5){autoT=0;if(queue.length<6)newOrder();}
+  assign();
+  for(const r of robots){
+    if(r.st==='charge'){r.bat=Math.min(100,r.bat+dt*sp*6);if(r.bat>=95&&queue.length)r.st='idle';else if(r.bat>=100)r.st='idle';}
+    if(r.st==='picking'){r.pick-=dt*sp;if(r.pick<=0){r.carry=true;const p=bfs(r.cx,r.cy,(x,y)=>grid[y][x]===3);
+      if(!p){fail++;log('Order #'+r.job.id+' FAILED: no drop zone path','e');r.job=null;r.carry=false;r.st='idle';}else{r.path=p;r.st='toDrop';}}continue;}
+    if(r.moving){const dx=r.cx-r.x,dy=r.cy-r.y,d=Math.hypot(dx,dy),m=dt*sp*2.2;
+      if(d<=m){r.x=r.cx;r.y=r.cy;r.moving=false;heat[r.cy][r.cx]++;dist++;r.bat=Math.max(0,r.bat-.35);}
+      else{r.x+=dx/d*m;r.y+=dy/d*m;}continue;}
+    if(r.path.length){const[nx,ny]=r.path[0];
+      if(!pass(nx,ny)){replan(r);continue;}
+      const blocked=robots.some(o=>o!==r&&((o.cx===nx&&o.cy===ny)||(o.fx===nx&&o.fy===ny)));
+      if(blocked){r.wait+=dt*sp;if(r.wait>1.2)replan(r);continue;}
+      r.wait=0;r.fx=r.cx;r.fy=r.cy;r.cx=nx;r.cy=ny;r.path.shift();r.moving=true;}
+    else if(r.st!=='charge'&&r.st!=='picking'){arrive(r);}
+  }}
+
+/* ---------- readiness analysis ---------- */
+function analyse(){
+  const drops=cells(3),sh=cells(1),chg=cells(4);let free=0,dead=0,single=0;
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){if(!pass(x,y))continue;free++;
+    const n=D.filter(([a,b])=>pass(x+a,y+b)).length;if(n<=1)dead++;
+    const hz=!pass(x-1,y)&&!pass(x+1,y),vt=!pass(x,y-1)&&!pass(x,y+1);
+    const ok=(a,b)=>pass(x+a,y+b);
+    // single-lane: walls both sides and also no diagonal room
+    if((hz||vt)&&!(ok(1,1)||ok(-1,-1)||ok(1,-1)||ok(-1,1)))single++;}
+  let reach=0;
+  if(drops.length&&sh.length){const seen=new Set(),q=drops.slice();q.forEach(c=>seen.add(c+''));
+    for(let i=0;i<q.length;i++){const[x,y]=q[i];for(const[a,b]of D){const k=[x+a,y+b]+'';if(pass(x+a,y+b)&&!seen.has(k)){seen.add(k);q.push([x+a,y+b]);}}}
+    reach=sh.filter(([x,y])=>D.some(([a,b])=>seen.has([x+a,y+b]+''))).length/sh.length;}
+  const aisle=free?1-single/free:0,deadS=free?Math.max(0,1-dead/6):0;
+  const infra=(drops.length?.5:0)+Math.min(.5,chg.length/Math.max(1,robots.length/1.5)*.5);
+  const density=sh.length&&free?Math.min(1,free/(sh.length*1.1)):0;
+  const m=[['Shelf reachability',reach],['Aisle clearance (2-lane)',aisle],['Dead-end freedom',deadS],['Charging & drop infra',infra],['Open-space ratio',density]];
+  const w=[.35,.25,.1,.2,.1],score=Math.round(m.reduce((s,v,i)=>s+v[1]*w[i],0)*100);
+  const tips=[];
+  if(!drops.length)tips.push('Add at least one drop zone.');
+  if(!chg.length)tips.push('Add a charging station.');
+  else if(chg.length<robots.length/1.5)tips.push('More chargers needed for this fleet size.');
+  if(reach<1&&sh.length)tips.push(Math.round((1-reach)*100)+'% of shelves are unreachable.');
+  if(single/Math.max(free,1)>.15)tips.push('Many single-lane aisles: robots will block each other. Widen to 2 cells.');
+  if(dead>3)tips.push(dead+' dead-end cells can trap robots.');
+  if(!tips.length)tips.push('Layout looks great for autonomous robots!');
+  return{score,m,tips};}
+function refresh(){const a=analyse(),c=a.score>=75?'var(--ok)':a.score>=50?'var(--warn)':'var(--bad)';
+  $('sc').textContent=a.score;$('ring').style.background='conic-gradient('+c+' '+a.score*3.6+'deg,var(--line) 0)';
+  $('gr').textContent=a.score>=75?'Robot-ready':a.score>=50?'Needs improvement':'Not ready';$('gr').style.color=c;
+  $('gsub').textContent=robots.length+' robot(s) · '+cells(1).length+' shelves';
+  $('mets').innerHTML=a.m.map(v=>'<div class="m"><div><span>'+v[0]+'</span><span>'+Math.round(v[1]*100)+'%</span></div><u><b style="width:'+v[1]*100+'%"></b></u></div>').join('');
+  $('tips').innerHTML=a.tips.map(t=>'<li>'+t+'</li>').join('');}
+
+/* ---------- drawing ---------- */
+function draw(){const fl=css('--floor'),gr=css('--grid'),sh=css('--shelf'),wl=css('--wall');
+  cx.fillStyle=fl;cx.fillRect(0,0,cv.width,cv.height);
+  let mx=1;if(showHeat)heat.forEach(r=>r.forEach(v=>mx=Math.max(mx,v)));
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){const v=grid[y][x],px=x*S,py=y*S;
+    cx.strokeStyle=gr;cx.strokeRect(px+.5,py+.5,S,S);
+    if(showHeat&&heat[y][x]){cx.fillStyle='rgba(239,68,68,'+Math.min(.75,heat[y][x]/mx*.75)+')';cx.fillRect(px,py,S,S);}
+    if(v===1){const pend=queue.some(o=>o.x===x&&o.y===y)||robots.some(r=>r.job&&r.job.x===x&&r.job.y===y&&r.st==='toShelf'||r.job&&r.job.x===x&&r.job.y===y&&r.st==='picking');
+      cx.fillStyle=pend?'#f59e0b':sh;cx.fillRect(px+3,py+3,S-6,S-6);cx.fillStyle='rgba(0,0,0,.22)';cx.fillRect(px+3,py+S/2-1,S-6,2);}
+    else if(v===2){cx.fillStyle=wl;cx.fillRect(px,py,S,S);}
+    else if(v===3){cx.fillStyle='rgba(34,197,94,.35)';cx.fillRect(px,py,S,S);cx.fillStyle='#16a34a';cx.font='bold 16px sans-serif';cx.textAlign='center';cx.fillText('⬇',px+S/2,py+S/2+6);}
+    else if(v===4){cx.fillStyle='rgba(59,130,246,.3)';cx.fillRect(px,py,S,S);cx.font='16px sans-serif';cx.textAlign='center';cx.fillText('⚡',px+S/2,py+S/2+6);}}
+  if(showPaths)for(const r of robots){if(!r.path.length)continue;cx.strokeStyle=r.col;cx.globalAlpha=.6;cx.setLineDash([4,4]);cx.lineWidth=2;
+    cx.beginPath();cx.moveTo((r.x+.5)*S,(r.y+.5)*S);r.path.forEach(p=>cx.lineTo((p[0]+.5)*S,(p[1]+.5)*S));cx.stroke();cx.setLineDash([]);cx.globalAlpha=1;}
+  for(const r of robots){const px=r.x*S,py=r.y*S;
+    cx.fillStyle=r.col;cx.beginPath();cx.roundRect(px+5,py+5,S-10,S-10,6);cx.fill();
+    cx.fillStyle='#fff';cx.font='bold 11px sans-serif';cx.textAlign='center';cx.fillText(r.id,px+S/2,py+S/2+4);
+    if(r.carry){cx.fillStyle='#f59e0b';cx.fillRect(px+S/2-4,py+1,8,6);}
+    cx.fillStyle='#0006';cx.fillRect(px+5,py+S-6,S-10,3);cx.fillStyle=r.bat<25?'#ef4444':'#22c55e';cx.fillRect(px+5,py+S-6,(S-10)*r.bat/100,3);}
+}
+function stats(){$('sDone').textContent=done;$('sQ').textContent=queue.length;$('sFail').textContent=fail;$('sDist').textContent=dist;
+  $('sTp').textContent=simT>5?(done/(simT/60)).toFixed(1):'0';
+  $('sBat').textContent=robots.length?Math.round(robots.reduce((s,r)=>s+r.bat,0)/robots.length)+'%':'–';}
+let acc=0;
+function loop(t){const dt=Math.min(.05,(t-last)/1000);last=t;if(running)step(dt);draw();acc+=dt;if(acc>.5){acc=0;stats();refresh();}requestAnimationFrame(loop);}
+
+/* ---------- UI ---------- */
+function paint(e){const r=cv.getBoundingClientRect(),x=Math.floor((e.clientX-r.left)/r.width*W),y=Math.floor((e.clientY-r.top)/r.height*H);
+  if(!inb(x,y)||robots.some(b=>b.cx===x&&b.cy===y&&tool!==0&&tool!==3&&tool!==4))return;
+  if(grid[y][x]===tool)return;grid[y][x]=tool;queue=queue.filter(o=>grid[o.y][o.x]===1);
+  robots.forEach(b=>{if(!pass(b.cx,b.cy)){b.cx=b.x=b.fx=b.fy=Math.round(b.x);}b.path=[];if(b.st==='toShelf'||b.st==='toDrop')b.st='idle',b.job=null,b.carry=false;});refresh();}
+let down=false;cv.addEventListener('pointerdown',e=>{down=true;paint(e)});addEventListener('pointerup',()=>down=false);cv.addEventListener('pointermove',e=>{if(down)paint(e)});
+$('tools').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.t!==undefined){tool=+b.dataset.t;document.querySelectorAll('[data-t]').forEach(x=>x.classList.toggle('on',x===b));}
+  if(b.dataset.p)preset(b.dataset.p);});
+$('clear').onclick=()=>{grid=mk();heat=mk();resetSim();refresh();};
+$('run').onclick=()=>{running=!running;$('run').textContent=running?'⏸ Pause':'▶ Start';$('run').className=running?'stop':'go';};
+$('order').onclick=newOrder;$('addR').onclick=()=>{addRobot();refresh();};$('remR').onclick=()=>{if(robots.length>1){robots.pop();refresh();}};
+$('heat').onclick=e=>{showHeat=!showHeat;e.target.classList.toggle('on',showHeat)};
+$('paths').onclick=e=>{showPaths=!showPaths;e.target.classList.toggle('on',showPaths)};
+$('theme').onclick=()=>{const d=document.documentElement,dark=d.dataset.theme?d.dataset.theme==='dark':matchMedia('(prefers-color-scheme:dark)').matches;d.dataset.theme=dark?'light':'dark';};
+preset('aisles');for(let i=0;i<3;i++)newOrder();stats();requestAnimationFrame(loop);
+</script>
+</body>
+</html>
